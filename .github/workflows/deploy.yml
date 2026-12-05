@@ -38,7 +38,7 @@ jobs:
 
       # الموقع بيتنشر على /اسم-الريبو/ فلازم base-href يطابقه
       - name: Build web
-        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+        run: flutter build web --release --base-href "/"
 
       - uses: actions/upload-pages-artifact@v4
         with:
