@@ -192,11 +192,11 @@ const kSolutions = <Solution>[
 const _roleD = 'الهوية البصرية وتصميم العدد';
 const _roleC = 'البحث والإعداد: كتابة المحتوى';
 const kTeam = <Member>[
-  Member('ياسمين نادر', _roleD, 'assets/images/team/yasmin.jpg', Color(0xFFFF8A6B)),
-  Member('العنود علي', _roleD, 'assets/images/team/alanoud.jpg', Color(0xFFFFC93C)),
+  Member('ياسمين نادر', _roleC, 'assets/images/team/yasmin.jpg', Color(0xFFFF8A6B)),
+  Member('العنود علي', _roleC, 'assets/images/team/alanoud.jpg', Color(0xFFFFC93C)),
   Member('عبدالله محمد', _roleD, 'assets/images/team/abdallah.jpg', Color(0xFF9BE0B8)),
   Member('أمير هشام', _roleD, 'assets/images/team/amir.jpg', Color(0xFFFFB199)),
-  Member('يوسف ياسر', _roleC, 'assets/images/team/youssef.jpg', Color(0xFFFF8A6B)),
+  Member('يوسف ياسر', _roleD, 'assets/images/team/youssef.jpg', Color(0xFFFF8A6B)),
   Member('نورا محمود', _roleC, 'assets/images/team/noura.jpg', Color(0xFFFFC93C)),
 ];
 

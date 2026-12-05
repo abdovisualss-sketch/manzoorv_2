@@ -351,7 +351,6 @@ class _ChapterCard extends StatelessWidget {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(c.title, style: headStyle(pal.fg, 20.8, height: 1.45)),
-                        Text('ص ${c.pages}', style: bodyStyle(pal.muted, 15.2, height: 1.6)),
                       ]),
                     ),
                   ]),
@@ -373,6 +372,8 @@ class _GetBand extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final narrow = context.vw <= 760;
+    final app = context.app;
+    final resume = app.user != null && (app.lastPage(1) ?? 0) > 0;
     final img = Transform.rotate(angle: -3 * pi / 180, child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/images/cover.jpg', width: 150, fit: BoxFit.fitWidth, excludeFromSemantics: true)));
     final txt = Column(crossAxisAlignment: narrow ? CrossAxisAlignment.center : CrossAxisAlignment.start, children: [
       Text('خد العدد معاك', style: headStyle(pal.cr, 32, height: 1.45)),
@@ -380,8 +381,9 @@ class _GetBand extends StatelessWidget {
       Text('اقرأه جوه ${kIsApp ? 'التطبيق' : 'الموقع'} صفحة صفحة، أو نزّله PDF واقرأه في أي وقت من غير إنترنت.', textAlign: narrow ? TextAlign.center : TextAlign.start, style: bodyStyle(pal.cr, 17.6)),
       const SizedBox(height: 14),
       Wrap(alignment: narrow ? WrapAlignment.center : WrapAlignment.start, spacing: 14, runSpacing: 14, children: [
-        NBtn(label: 'تصفّح العدد', kind: BtnKind.yellow, onTap: () => goTo(context, '/read', args: const ReaderArgs())),
-        NBtn(label: 'نزّل PDF', icon: Icons.file_download_outlined, kind: BtnKind.coral, onTap: () => downloadIssue(context, kIssues.first)),
+        NBtn(label: 'يلا نشوف الأعداد', kind: BtnKind.yellow, onTap: () => goTo(context, '/issues')),
+        // بيظهر للمسجّل دخوله بس، ولو كان وصل لصفحة بعد الأولى (القارئ بيكمّل من آخر صفحة لوحده)
+        if (resume) NBtn(label: 'تابع من حيث وقفت', icon: Icons.menu_book_outlined, kind: BtnKind.coral, onTap: () => goTo(context, '/read', args: const ReaderArgs(issue: 1))),
       ]),
     ]);
     return Container(

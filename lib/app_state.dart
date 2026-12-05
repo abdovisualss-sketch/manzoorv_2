@@ -311,14 +311,14 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
 
   // ---------- الحساب ----------
   AuthUser? get user => auth.current;
-  /// المشرف الوحيد اللي بينشر أنشطة وأعداد (غيّر الإيميل هنا لو اتغيّر)
+  /// قديم: مبقاش بيتستخدم في تحديد المشرف. الصلاحية بتتدّي من SQL بس (app_metadata.role = admin في Supabase)
   static const adminEmail = 'abdo43assa@gmail.com';
 
-  /// بس المشرف: لازم يكون مسجّل دخول بإيميل المشرف (أو عنده role=admin من Supabase)
+  /// بس المشرف: لازم يكون مسجّل دخول وعنده role=admin في Supabase (بتتحدد بـ SQL مش من الكود)
   bool get canPublish {
     final u = user;
     if (u == null) return false;
-    return u.isAdmin || u.email.trim().toLowerCase() == adminEmail;
+    return u.isAdmin;
   }
 
   void refreshUser() {
