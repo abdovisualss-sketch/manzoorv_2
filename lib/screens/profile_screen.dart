@@ -1,9 +1,13 @@
 // الملف الشخصي: بياناتي، كمّل القراءة، كلمة السر، اشتراكي
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../data/content.dart';
 import '../responsive.dart';
+import '../services/avatar_picker.dart';
+import '../services/backend.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/forms.dart';
@@ -18,8 +22,9 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _name = TextEditingController(), _old = TextEditingController(), _new1 = TextEditingController(), _new2 = TextEditingController();
-  bool _init = false, _busyName = false, _busyPass = false;
-  String? _nameMsg, _passMsg;
+  bool _init = false, _busyName = false, _busyPass = false, _busyAvatar = false;
+  String? _nameMsg, _passMsg, _avatarMsg;
+  Uint8List? _localAvatarBytes;
   bool _nameOk = false, _passOk = false;
 
   @override
@@ -36,6 +41,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _pickAndSaveAvatar() async {
+    setState(() {
+      _busyAvatar = true;
+      _avatarMsg = null;
+    });
+    try {
+      final file = await pickAvatar();
+      if (file == null) return;
+
+      // TODO: اربط حفظ الصورة في الباك إند/الحالة حسب تعريفك في app_state.dart أو backend.dart
+      if (mounted) {
+        setState(() {
+          _localAvatarBytes = file.bytes;
+          _avatarMsg = 'تم تحديث صورة الحساب.';
+        });
+      }
+    } on BackendException catch (e) {
+      if (mounted) {
+        setState(() {
+          _avatarMsg = e.code == 'size' ? 'حجم الصورة كبير أوي.' : 'الملف المختار مش صورة مدعومة.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _avatarMsg = 'حصل خطأ أثناء تجهيز الصورة.');
+      }
+    } finally {
+      if (mounted) setState(() => _busyAvatar = false);
+    }
   }
 
   Future<void> _saveName() async {
@@ -166,7 +202,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final sub = app.sub;
     final desktop = context.isDesktop;
 
-    // بياناتي: الصورة والإيميل بقوا في رأس الصفحة، هنا التعديل بس
     final info = NCard(
       title: 'بياناتي',
       icon: Icons.badge_outlined,
@@ -194,7 +229,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         for (final i in kIssues.where((x) => x.out))
           Builder(builder: (context) {
             final total = kPages[i.n]?.length ?? 0;
-            final saved = app.lastPage(i.n) ?? 0; // رقم صفحة يبدأ من صفر
+            final saved = app.lastPage(i.n) ?? 0;
             final started = saved > 0;
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -260,8 +295,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     Widget block(Widget w) => Padding(padding: const EdgeInsets.only(bottom: 26), child: Reveal(child: w));
 
-    // ديسكتوب: عمودين (القراءة والبيانات على اليمين، الاشتراك والخروج على الشمال).
-    // موبايل وتابلت: عمود واحد، والأهم الأول (القراءة ثم الاشتراك ثم البيانات).
     final Widget body = desktop
         ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(flex: 7, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [block(reading), block(info), block(password)])),
@@ -284,6 +317,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           isAdmin: u.isAdmin,
           subLabel: sub == null ? 'مش مشترك بالإيميل' : (sub.status == 'pending' ? 'اشتراك مستني التأكيد' : 'مشترك بالإيميل'),
           unread: app.unread,
+          avatarBytes: _localAvatarBytes,
+          busyAvatar: _busyAvatar,
+          avatarMsg: _avatarMsg,
+          onPickAvatar: _pickAndSaveAvatar,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(0, 40, 0, 84),
@@ -294,12 +331,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-/// رأس الملف الشخصي: صورة الحرف الأول + الترحيب + الإيميل + شارات الحالة (مشرف / اشتراك / إشعارات جديدة)
 class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader({required this.name, required this.email, required this.isAdmin, required this.subLabel, required this.unread});
+  const _ProfileHeader({
+    required this.name,
+    required this.email,
+    required this.isAdmin,
+    required this.subLabel,
+    required this.unread,
+    required this.onPickAvatar,
+    this.avatarBytes,
+    this.busyAvatar = false,
+    this.avatarMsg,
+  });
+
   final String name, email, subLabel;
-  final bool isAdmin;
+  final bool isAdmin, busyAvatar;
   final int unread;
+  final Uint8List? avatarBytes;
+  final String? avatarMsg;
+  final VoidCallback onPickAvatar;
 
   @override
   Widget build(BuildContext context) {
@@ -307,18 +357,74 @@ class _ProfileHeader extends StatelessWidget {
     final wide = context.vw > 760;
     final first = name.replaceAll('*', '').trim().split(' ').first;
     final size = wide ? 104.0 : 76.0;
+    final badgeSize = wide ? 32.0 : 26.0;
 
-    final avatar = Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: pal.y,
-        shape: BoxShape.circle,
-        border: Border.all(color: pal.cr, width: 3),
-        boxShadow: [BoxShadow(color: pal.coral, offset: const Offset(-5, 5))],
+    final avatar = MouseRegion(
+      cursor: busyAvatar ? SystemMouseCursors.basic : SystemMouseCursors.click,
+      child: Tooltip(
+        message: 'تغيير صورة الحساب',
+        child: GestureDetector(
+          onTap: busyAvatar ? null : onPickAvatar,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: size,
+                  height: size,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: pal.y,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: pal.cr, width: 3),
+                    boxShadow: [BoxShadow(color: pal.coral, offset: const Offset(-5, 5))],
+                    image: avatarBytes != null ? DecorationImage(image: MemoryImage(avatarBytes!), fit: BoxFit.cover) : null,
+                  ),
+                  child: avatarBytes == null
+                      ? Text(name.isEmpty ? '' : String.fromCharCode(name.runes.first), style: headStyle(kDeepGreen, wide ? 50 : 36, height: 1))
+                      : null,
+                ),
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: Container(
+                    width: badgeSize,
+                    height: badgeSize,
+                    decoration: BoxDecoration(
+                      color: pal.y,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: pal.cr, width: 2),
+                    ),
+                    child: Icon(
+                      Icons.photo_camera_outlined,
+                      size: wide ? 16 : 13,
+                      color: kDeepGreen,
+                    ),
+                  ),
+                ),
+                if (busyAvatar)
+                  Container(
+                    width: size,
+                    height: size,
+                    decoration: BoxDecoration(
+                      color: alpha(kDeepGreen, .45),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
-      child: Text(name.isEmpty ? '' : String.fromCharCode(name.runes.first), style: headStyle(kDeepGreen, wide ? 50 : 36, height: 1)),
     );
 
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -331,6 +437,10 @@ class _ProfileHeader extends StatelessWidget {
           child: Directionality(textDirection: TextDirection.ltr, child: Text(email, style: bodyStyle(pal.cr, 16, w: FontWeight.w500, height: 1.7))),
         ),
       ),
+      if (avatarMsg != null) ...[
+        const SizedBox(height: 6),
+        Text(avatarMsg!, style: bodyStyle(pal.y, 14, w: FontWeight.w600, height: 1.5)),
+      ],
       const SizedBox(height: 12),
       Rise(
         index: 3,

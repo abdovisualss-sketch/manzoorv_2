@@ -17,7 +17,8 @@ class SupabaseAuthService implements AuthService {
     final email = u.email ?? '';
     final raw = u.userMetadata?['name'];
     final name = raw is String && raw.trim().isNotEmpty ? raw.trim() : email.split('@').first;
-    return AuthUser(name: name, email: email, isAdmin: u.appMetadata['role'] == 'admin');
+    final av = u.userMetadata?['avatar_url'];
+    return AuthUser(name: name, email: email, isAdmin: u.appMetadata['role'] == 'admin', avatarUrl: av is String && av.isNotEmpty ? av : null);
   }
 
   @override
@@ -78,6 +79,39 @@ class SupabaseAuthService implements AuthService {
     try {
       await _client.auth.updateUser(sb.UserAttributes(data: {'name': name.trim()}));
     } catch (_) {
+      throw const AuthException('unknown');
+    }
+    final u = current;
+    if (u == null) throw const AuthException('invalid');
+    return u;
+  }
+
+  // الصورة في bucket اسمه avatars (backend/avatars.sql): ملف واحد لكل حساب باسم <id الحساب>/avatar.png،
+  // ورابطه بيتحفظ في بيانات الحساب (avatar_url). رقم النسخة في آخر الرابط عشان المتصفح ياخد الصورة الجديدة.
+  @override
+  Future<AuthUser> updateAvatar(UploadFile? file) async {
+    final id = _client.auth.currentUser?.id;
+    if (id == null) throw const AuthException('invalid');
+    final store = _client.storage.from('avatars');
+    final path = '$id/avatar.png';
+    try {
+      String? url;
+      if (file != null) {
+        await store.uploadBinary(path, file.bytes, fileOptions: const sb.FileOptions(contentType: 'image/png', upsert: true));
+        url = '${store.getPublicUrl(path)}?v=${DateTime.now().millisecondsSinceEpoch}';
+      }
+      await _client.auth.updateUser(sb.UserAttributes(data: {'avatar_url': url}));
+      if (file == null) {
+        try {
+          await store.remove([path]);
+        } catch (_) {} // الصورة اتشالت من الحساب أصلًا، لو مسح الملف فشل مش مشكلة
+      }
+    } catch (e) {
+      assert(() {
+        // ignore: avoid_print
+        print('updateAvatar فشل: $e');
+        return true;
+      }());
       throw const AuthException('unknown');
     }
     final u = current;

@@ -207,8 +207,6 @@ const kIssues = <Issue>[
   Issue(n: 3, title: 'قريبًا', date: 'قريبًا'),
   Issue(n: 4, title: 'قريبًا', date: 'قريبًا'),
   Issue(n: 5, title: 'قريبًا', date: 'قريبًا'),
-  Issue(n: 6, title: 'قريبًا', date: 'قريبًا'),
-  Issue(n: 7, title: 'قريبًا', date: 'قريبًا'),
 ];
 
 // صفحات كل عدد في القارئ.

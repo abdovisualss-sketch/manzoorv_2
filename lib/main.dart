@@ -25,6 +25,7 @@ import 'services/push.dart';
 import 'services/supabase_backend.dart';
 import 'widgets/app_shell.dart';
 import 'widgets/common.dart';
+import 'widgets/splash_screen.dart';
 
 /// حالة الربط بقاعدة البيانات، بتظهر في اسم التاب بالمتصفح
 enum BackendLink { local, failed, online }
@@ -58,6 +59,20 @@ Future<void> main() async {
   };
   runApp(ManzourApp(controller: controller, link: link));
   unawaited(controller.refresh()); // إشعارات + أنشطة + استقبال لحظي
+  if (link == BackendLink.online) unawaited(_refreshSession(controller));
+}
+
+/// بيجدّد جلسة الدخول من السيرفر في كل تشغيل، عشان أي تغيير في صلاحيات الحساب
+/// (زي role=admin اللي بيتحط بـ SQL) يوصل للتطبيق من غير تسجيل خروج ودخول.
+Future<void> _refreshSession(AppController controller) async {
+  try {
+    final auth = Supabase.instance.client.auth;
+    if (auth.currentSession == null) return;
+    await auth.refreshSession().timeout(const Duration(seconds: 10));
+    controller.refreshUser();
+  } catch (e) {
+    debugPrint('تجديد الجلسة فشل (مش مشكلة لو مفيش نت): $e');
+  }
 }
 
 /// بيخلّي السحب بالماوس والتراك باد يشتغل على الويب والديسكتوب
@@ -157,7 +172,7 @@ class ManzourApp extends StatelessWidget {
             final mq = MediaQuery.of(context);
             return MediaQuery(
               data: mq.copyWith(textScaler: TextScaler.linear(app.fontPct / 100)),
-              child: RepaintBoundary(key: app.rootKey, child: child ?? const SizedBox.shrink()),
+              child: RepaintBoundary(key: app.rootKey, child: SplashGate(child: child ?? const SizedBox.shrink())),
             );
           },
         );

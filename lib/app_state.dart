@@ -20,9 +20,11 @@ import 'theme.dart';
 // لما تمرّر SUPABASE_URL وSUPABASE_ANON_KEY (شوف lib/config.dart). باقي التطبيق بيشتغل زي ما هو.
 
 class AuthUser {
-  const AuthUser({required this.name, required this.email, this.isAdmin = false});
+  const AuthUser({required this.name, required this.email, this.isAdmin = false, this.avatarUrl});
   final String name, email;
   final bool isAdmin; // مشرف (بينشر أعداد وأنشطة): بييجي من app_metadata.role في Supabase
+  /// صورة الحساب: رابط https (Supabase Storage) أو data:image/png;base64 لو الحساب محلي. null = مفيش صورة (بنعرض الحرف الأول).
+  final String? avatarUrl;
   Map<String, dynamic> toJson() => {'name': name, 'email': email};
   factory AuthUser.fromJson(Map<String, dynamic> j) => AuthUser(name: j['name'] as String, email: j['email'] as String);
 }
@@ -44,6 +46,9 @@ abstract class AuthService {
   Future<void> signOut();
   Future<void> resetPassword(String email);
   Future<AuthUser> updateName(String name);
+
+  /// تغيير صورة الحساب (file = null يعني شيل الصورة)
+  Future<AuthUser> updateAvatar(UploadFile? file);
   Future<void> changePassword({required String oldPassword, required String newPassword});
 
   /// بيتنادى لما الجلسة تتغيّر (Supabase بس). المحلي بيرجّع null.
@@ -54,7 +59,10 @@ class LocalAuthService implements AuthService {
   LocalAuthService(this._prefs) {
     try {
       final s = _prefs.getString(_sesKey);
-      if (s != null) _user = AuthUser.fromJson(jsonDecode(s) as Map<String, dynamic>);
+      if (s != null) {
+        final base = AuthUser.fromJson(jsonDecode(s) as Map<String, dynamic>);
+        _user = AuthUser(name: base.name, email: base.email, avatarUrl: _avatarOf(base.email));
+      }
     } catch (_) {
       _user = null;
     }
@@ -72,6 +80,13 @@ class LocalAuthService implements AuthService {
   bool get canReset => false; // لو الـbackend بتاعك بيدعم استرجاع كلمة السر خليها true
 
   String _norm(String e) => e.trim().toLowerCase();
+
+  /// صورة الحساب المحلي بتتخزّن مع بياناته (مش مع الجلسة، عشان الجلسة تفضل صغيرة)
+  String? _avatarOf(String email) {
+    final rec = _readUsers()[email];
+    final a = rec is Map ? rec['avatar'] : null;
+    return a is String && a.isNotEmpty ? a : null;
+  }
 
   Future<String> _hash(String pw, List<int> salt) async {
     try {
@@ -131,7 +146,7 @@ class LocalAuthService implements AuthService {
     if (u is! Map) throw const AuthException('invalid');
     final salt = base64Decode(u['salt'] as String);
     if (await _hash(password, salt) != u['hash']) throw const AuthException('invalid');
-    return _save(AuthUser(name: u['name'] as String, email: mail), remember);
+    return _save(AuthUser(name: u['name'] as String, email: mail, avatarUrl: _avatarOf(mail)), remember);
   }
 
   @override
@@ -157,8 +172,27 @@ class LocalAuthService implements AuthService {
       rec['name'] = nm;
       await _writeUsers(users);
     }
-    _user = AuthUser(name: nm, email: u.email);
+    _user = AuthUser(name: nm, email: u.email, avatarUrl: u.avatarUrl);
     if (_prefs.getString(_sesKey) != null) await _prefs.setString(_sesKey, jsonEncode(_user!.toJson()));
+    return _user!;
+  }
+
+  @override
+  Future<AuthUser> updateAvatar(UploadFile? file) async {
+    final u = _user;
+    if (u == null) throw const AuthException('invalid');
+    final users = _readUsers();
+    final rec = users[u.email];
+    if (rec is! Map<String, dynamic>) throw const AuthException('invalid');
+    String? uri;
+    if (file != null) {
+      uri = 'data:image/png;base64,${base64Encode(file.bytes)}';
+      rec['avatar'] = uri;
+    } else {
+      rec.remove('avatar');
+    }
+    await _writeUsers(users); // لو مساحة التخزين خلصت بيرمي AuthException('storage')
+    _user = AuthUser(name: u.name, email: u.email, avatarUrl: uri);
     return _user!;
   }
 
@@ -333,6 +367,12 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> updateName(String name) async {
     await auth.updateName(name);
+    notifyListeners();
+  }
+
+  /// بيغيّر صورة الحساب (null = شيلها) وبيحدّث كل الشاشات
+  Future<void> updateAvatar(UploadFile? file) async {
+    await auth.updateAvatar(file);
     notifyListeners();
   }
 

@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../data/content.dart';
+import '../services/hero_store.dart';
 import '../services/pdf.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/fx.dart';
+import '../widgets/hero_editor.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -84,6 +86,38 @@ class _Hero extends StatefulWidget {
 
 class _HeroState extends State<_Hero> {
   final _tilt = ValueNotifier<Offset>(Offset.zero);
+  final _store = HeroStore.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _store.content.addListener(_refresh);
+    _store.admin.addListener(_refresh);
+    _store.load(); // من الكاش الأول وبعدين من قاعدة البيانات
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  /// الجزء اللي بين نجمتين في العنوان بياخد اللون المميّز: الاختلاف *لا يعني* العجز.
+  List<InlineSpan> _titleSpans(String t, Color hi) {
+    final parts = t.split('*');
+    return [
+      for (var i = 0; i < parts.length; i++)
+        if (parts[i].isNotEmpty) TextSpan(text: parts[i], style: i.isOdd ? TextStyle(color: hi) : null),
+    ];
+  }
+
+  static const _coverAsset = 'assets/images/cover.jpg';
+  static const _coverAlt = 'غلاف العدد الأول من مجلة منظور: شباب وطلاب في مكتبة مليانة ألوان';
+
+  /// صورة الغلاف: المرفوعة من الأدمن، ولو فاضية أو فشلت بنرجع لصورة المجلة الأصلية
+  Widget _coverImage(String url) {
+    final fallback = Image.asset(_coverAsset, fit: BoxFit.fitWidth, semanticLabel: _coverAlt);
+    if (url.isEmpty) return fallback;
+    return Image.network(url, fit: BoxFit.fitWidth, semanticLabel: 'غلاف مجلة منظور', errorBuilder: (_, __, ___) => fallback);
+  }
 
   /// الوضع الفاتح: لوح زجاج (blur + أبيض شفاف) ورا محتوى الهيرو. هو طبقة خلفية بس،
   /// فالغلاف المايل وظله ما بيتقصّوش.
@@ -96,6 +130,8 @@ class _HeroState extends State<_Hero> {
 
   @override
   void dispose() {
+    _store.content.removeListener(_refresh);
+    _store.admin.removeListener(_refresh);
     _tilt.dispose();
     super.dispose();
   }
@@ -109,21 +145,18 @@ class _HeroState extends State<_Hero> {
     // الوضع الفاتح: الهيرو زجاج شفاف بنص غامق. الداكن والتباين العالي: أخضر غامق زي ما كان
     final glass = pal.glass;
     final ink = glass ? pal.fg : pal.cr;
+    final hero = _store.content.value;
 
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Rise(index: 0, child: Kicker('العدد الأول · نوفمبر ٢٠٢٦')),
+      Rise(index: 0, child: Kicker(hero.badge)),
       Rise(
         index: 1,
         child: Padding(
           padding: const EdgeInsets.only(top: 8, bottom: 14),
-          child: Text.rich(TextSpan(style: headStyle(ink, h1, height: 1.3), children: [
-            const TextSpan(text: 'الاختلاف '),
-            TextSpan(text: 'لا يعني', style: TextStyle(color: glass ? pal.accent : const Color(0xFFFF8A6B))),
-            const TextSpan(text: ' العجز.'),
-          ])),
+          child: Text.rich(TextSpan(style: headStyle(ink, h1, height: 1.3), children: _titleSpans(hero.title, glass ? pal.accent : const Color(0xFFFF8A6B)))),
         ),
       ),
-      Rise(index: 2, child: Prose('«منظور» مجلة بتغيّر نظرة المجتمع للإعاقة: من الشفقة للفهم، ومن الحكم على الشخص للنظر في البيئة اللي حواليه.', size: 19.2, color: ink, maxWidth: 544)),
+      Rise(index: 2, child: Prose(hero.subtitle, size: 19.2, color: ink, maxWidth: 544)),
       Rise(
         index: 3,
         child: Padding(
@@ -163,7 +196,7 @@ class _HeroState extends State<_Hero> {
                   child: Container(
                     width: coverW,
                     decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), boxShadow: [BoxShadow(color: pal.coral, offset: const Offset(-14, 14))]),
-                    child: ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.asset('assets/images/cover.jpg', fit: BoxFit.fitWidth, semanticLabel: 'غلاف العدد الأول من مجلة منظور: شباب وطلاب في مكتبة مليانة ألوان')),
+                    child: ClipRRect(borderRadius: BorderRadius.circular(18), child: _coverImage(hero.coverUrl)),
                   ),
                 ),
               ),
@@ -206,6 +239,12 @@ class _HeroState extends State<_Hero> {
               ),
               const SizedBox(height: 34),
             ]),
+            if (_store.admin.value)
+              Positioned(
+                top: 12,
+                left: 16,
+                child: NBtn(label: 'تعديل الغلاف', icon: Icons.edit_outlined, kind: BtnKind.yellow, onTap: () => showHeroEditor(context)),
+              ),
           ]),
         ),
       ),
